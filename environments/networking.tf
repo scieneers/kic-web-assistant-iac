@@ -45,6 +45,12 @@ resource "azurerm_subnet" "postgres" {
       ]
     }
   }
+
+  # Azure adds a Microsoft.Storage service endpoint to the delegated
+  # Postgres subnet on its own (seen on prod); don't strip it on apply.
+  lifecycle {
+    ignore_changes = [service_endpoints]
+  }
 }
 
 resource "azurerm_subnet" "private_endpoints" {
