@@ -11,7 +11,9 @@ tasks:
       vars: [ENV]
     cmds:
       # dev: backend.hcl (unchanged), other envs: backend-<env>.hcl (e.g. backend-prod.hcl)
-      - terraform init -reconfigure -backend-config="backend{{if ne .ENV "dev"}}-{{.ENV}}{{end}}.hcl"
+      # TF_WORKSPACE: otherwise init fails when switching backends, because
+      # .terraform/environment still names the other env's workspace.
+      - TF_WORKSPACE={{.ENV}} terraform init -reconfigure -backend-config="backend{{if ne .ENV "dev"}}-{{.ENV}}{{end}}.hcl"
       - terraform workspace select -or-create {{.ENV}}
 
   tf-plan:
