@@ -63,3 +63,39 @@ variable "enable_socratic" {
   default     = true
   description = "Enables ENABLE_SOCRATIC on the REST API"
 }
+
+variable "enable_socratic_v2" {
+  type        = bool
+  default     = false
+  description = "Enables ENABLE_SOCRATIC_V2 on the REST API"
+}
+
+variable "frontend_enabled" {
+  type        = bool
+  default     = true
+  description = "Deploys the Streamlit test frontend"
+}
+
+variable "frontend_auth_enabled" {
+  type        = bool
+  default     = false
+  description = "Entra ID login in front of the frontend. Requires a working app registration (AD_APP_ID); there is none at the moment."
+}
+
+variable "frontend_ip_restriction_enabled" {
+  type        = bool
+  default     = true
+  description = "Restricts frontend access to frontend_allowed_ips (default action Deny)"
+}
+
+variable "frontend_allowed_ips" {
+  type        = list(string)
+  default     = []
+  description = "Initial IP allow list for the frontend. Only applied on creation: the list is in ignore_changes, so IPs added by hand in the portal survive later applies."
+}
+
+variable "langfuse_disable_signup" {
+  type        = bool
+  default     = false
+  description = "Prod only: sets AUTH_DISABLE_SIGNUP on Langfuse. Set to true once the team accounts exist."
+}

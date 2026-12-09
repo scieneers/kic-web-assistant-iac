@@ -256,6 +256,20 @@ resource "azurerm_postgresql_flexible_server_database" "langfuse" {
   charset   = "utf8"
 }
 
+# Prod gets random NextAuth secret / salt. Dev keeps its existing static
+# values: changing SALT there would invalidate the existing Langfuse API keys.
+resource "random_password" "langfuse_nextauth_secret" {
+  count   = local.environment == "prod" ? 1 : 0
+  length  = 48
+  special = false
+}
+
+resource "random_password" "langfuse_salt" {
+  count   = local.environment == "prod" ? 1 : 0
+  length  = 48
+  special = false
+}
+
 resource "azurerm_linux_web_app" "langfuse" {
   resource_group_name             = data.azurerm_resource_group.main.name
   name                            = "${local.resource_prefix}-langfuse-${local.environment}"
@@ -283,24 +297,30 @@ resource "azurerm_linux_web_app" "langfuse" {
     ftps_state = "FtpsOnly"
   }
 
-  app_settings = {
-    DATABASE_HOST                    = azurerm_postgresql_flexible_server.main.fqdn
-    DATABASE_NAME                    = azurerm_postgresql_flexible_server_database.langfuse.name
-    DATABASE_PASSWORD                = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=POSTGRES-PASSWORD)"
-    DATABASE_USERNAME                = azurerm_postgresql_flexible_server.main.administrator_login
-    NEXTAUTH_SECRET                  = "mysecret"
-    SALT                             = "mysalt"
-    NEXTAUTH_URL                     = "https://${local.resource_prefix}-langfuse-${local.environment}.azurewebsites.net"
-    TELEMETRY_ENABLED                = false
-    LANGFUSE_DEFAULT_PROJECT_ID      = local.resource_prefix
-    LANGFUSE_DEFAULT_PROJECT_ROLE    = "ADMIN"
-    AUTH_AZURE_AD_CLIENT_ID          = data.sops_file.secrets.data["AD_APP_ID"]
-    AUTH_AZURE_AD_CLIENT_SECRET      = data.sops_file.secrets.data["AD_APP_SECRET_LANGFUSE"]
-    AUTH_AZURE_AD_TENANT_ID          = data.azurerm_client_config.current.tenant_id
-    AUTH_DISABLE_USERNAME_PASSWORD   = true
+  app_settings = merge({
+    DATABASE_HOST                 = azurerm_postgresql_flexible_server.main.fqdn
+    DATABASE_NAME                 = azurerm_postgresql_flexible_server_database.langfuse.name
+    DATABASE_PASSWORD             = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=POSTGRES-PASSWORD)"
+    DATABASE_USERNAME             = azurerm_postgresql_flexible_server.main.administrator_login
+    NEXTAUTH_SECRET               = local.environment == "prod" ? random_password.langfuse_nextauth_secret[0].result : "mysecret"
+    SALT                          = local.environment == "prod" ? random_password.langfuse_salt[0].result : "mysalt"
+    NEXTAUTH_URL                  = "https://${local.resource_prefix}-langfuse-${local.environment}.azurewebsites.net"
+    TELEMETRY_ENABLED             = false
+    LANGFUSE_DEFAULT_PROJECT_ID   = local.resource_prefix
+    LANGFUSE_DEFAULT_PROJECT_ROLE = "ADMIN"
+    AUTH_AZURE_AD_CLIENT_ID       = data.sops_file.secrets.data["AD_APP_ID"]
+    AUTH_AZURE_AD_CLIENT_SECRET   = data.sops_file.secrets.data["AD_APP_SECRET_LANGFUSE"]
+    AUTH_AZURE_AD_TENANT_ID       = data.azurerm_client_config.current.tenant_id
+    # Email/password login stays enabled: there is no working Entra app
+    # registration, so Azure AD login alone would lock everyone out.
+    AUTH_DISABLE_USERNAME_PASSWORD   = false
     AUTH_AZURE_ALLOW_ACCOUNT_LINKING = true
     PORT                             = 80
-  }
+    }, local.environment == "prod" ? {
+    # Langfuse is publicly reachable and new users join the default project
+    # as ADMIN, so prod closes sign-up once the team accounts exist.
+    AUTH_DISABLE_SIGNUP = tostring(var.langfuse_disable_signup)
+  } : {})
 
   logs {
     detailed_error_messages = false
@@ -369,7 +389,8 @@ module "key_vault_restapi" {
   key_vault_id = azurerm_key_vault.main.id
   secrets = {
     REST_API_KEYS = "['moodle-${random_password.restapi_key_moodle.result}', 'scieneers-${random_password.restapi_key_scieneers.result}', 'drupal-${random_password.restapi_key_drupal.result}']"
-    ENVIRONMENT   = upper(local.environment)
+    # The app only accepts DEV or PRODUCTION (src/env.py validate_ENVIRONMENT).
+    ENVIRONMENT = local.environment == "prod" ? "PRODUCTION" : "DEV"
   }
 }
 
@@ -394,6 +415,7 @@ resource "azurerm_linux_web_app" "restapi" {
     ENVIRONMENT                           = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=ENVIRONMENT)"
     DEBUG_MODE                            = tostring(var.debug_mode)
     ENABLE_SOCRATIC                       = tostring(var.enable_socratic)
+    ENABLE_SOCRATIC_V2                    = tostring(var.enable_socratic_v2)
     # Redis sidecar deployed out-of-band via scripts/deploy-sidecar.sh
     # (Terraform's azurerm provider does not support App Service sidecar
     # containers yet: hashicorp/terraform-provider-azurerm#25167). Sidecars
@@ -440,11 +462,11 @@ resource "azurerm_linux_web_app" "restapi" {
 }
 
 #########################################
-# Frontend (dev only)
+# Frontend (Streamlit test frontend)
 #########################################
 
 resource "azurerm_linux_web_app" "frontend" {
-  count                     = local.environment == "prod" ? 0 : 1
+  count                     = var.frontend_enabled ? 1 : 0
   name                      = "kic-frontend-${local.environment}"
   resource_group_name       = data.azurerm_resource_group.main.name
   location                  = data.azurerm_resource_group.main.location
@@ -463,10 +485,12 @@ resource "azurerm_linux_web_app" "frontend" {
     vnet_route_all_enabled                        = true
     container_registry_use_managed_identity       = true
     container_registry_managed_identity_client_id = azurerm_user_assigned_identity.main.client_id
-    ip_restriction_default_action                 = "Deny"
+    ip_restriction_default_action                 = var.frontend_ip_restriction_enabled ? "Deny" : "Allow"
 
+    # Initial allow list only: ip_restriction is in ignore_changes below, so
+    # tester IPs added by hand in the portal are kept on later applies.
     dynamic "ip_restriction" {
-      for_each = var.allowed_ip_ranges
+      for_each = var.frontend_ip_restriction_enabled ? var.frontend_allowed_ips : []
       content {
         ip_address = "${ip_restriction.value}/32"
         action     = "Allow"
@@ -492,13 +516,14 @@ resource "azurerm_linux_web_app" "frontend" {
     ignore_changes = [
       site_config[0].application_stack[0].docker_image_name,
       site_config[0].application_stack[0].docker_registry_url,
+      site_config[0].ip_restriction,
       tags,
       sticky_settings,
     ]
   }
 
   auth_settings_v2 {
-    auth_enabled           = true
+    auth_enabled           = var.frontend_auth_enabled
     default_provider       = "aad"
     runtime_version        = "~1"
     unauthenticated_action = "RedirectToLoginPage"
