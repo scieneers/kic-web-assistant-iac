@@ -103,7 +103,9 @@ resource "azurerm_key_vault_access_policy" "uai" {
 }
 
 module "key_vault_secrets_sops" {
-  source       = "../modules/key_vault_secrets"
+  source = "../modules/key_vault_secrets"
+  # Secrets can only be written once the deploying identity has its access policy
+  depends_on   = [azurerm_key_vault_access_policy.terraform]
   key_vault_id = azurerm_key_vault.main.id
   secrets      = nonsensitive(data.sops_file.secrets.data)
 }
@@ -144,7 +146,9 @@ module "openai" {
 }
 
 module "key_vault_llms" {
-  source       = "../modules/key_vault_secrets"
+  source = "../modules/key_vault_secrets"
+  # Secrets can only be written once the deploying identity has its access policy
+  depends_on   = [azurerm_key_vault_access_policy.terraform]
   key_vault_id = azurerm_key_vault.main.id
   secrets = {
     AZURE_OPENAI_URL                 = module.openai.endpoint
@@ -198,7 +202,9 @@ module "ai_search" {
 }
 
 module "key_vault_ai_search" {
-  source       = "../modules/key_vault_secrets"
+  source = "../modules/key_vault_secrets"
+  # Secrets can only be written once the deploying identity has its access policy
+  depends_on   = [azurerm_key_vault_access_policy.terraform]
   key_vault_id = azurerm_key_vault.main.id
   secrets = {
     AZURE_SEARCH_ENDPOINT = module.ai_search.endpoint
@@ -216,7 +222,9 @@ resource "random_password" "postgres" {
 }
 
 module "key_vault_postgres" {
-  source       = "../modules/key_vault_secrets"
+  source = "../modules/key_vault_secrets"
+  # Secrets can only be written once the deploying identity has its access policy
+  depends_on   = [azurerm_key_vault_access_policy.terraform]
   key_vault_id = azurerm_key_vault.main.id
   secrets = {
     POSTGRES_PASSWORD = random_password.postgres.result
@@ -338,7 +346,9 @@ resource "azurerm_linux_web_app" "langfuse" {
 }
 
 module "key_vault_langfuse" {
-  source       = "../modules/key_vault_secrets"
+  source = "../modules/key_vault_secrets"
+  # Secrets can only be written once the deploying identity has its access policy
+  depends_on   = [azurerm_key_vault_access_policy.terraform]
   key_vault_id = azurerm_key_vault.main.id
   secrets = {
     LANGFUSE_HOST = "https://${azurerm_linux_web_app.langfuse.name}.azurewebsites.net"
@@ -385,7 +395,9 @@ resource "random_password" "restapi_key_drupal" {
 }
 
 module "key_vault_restapi" {
-  source       = "../modules/key_vault_secrets"
+  source = "../modules/key_vault_secrets"
+  # Secrets can only be written once the deploying identity has its access policy
+  depends_on   = [azurerm_key_vault_access_policy.terraform]
   key_vault_id = azurerm_key_vault.main.id
   secrets = {
     REST_API_KEYS = "['moodle-${random_password.restapi_key_moodle.result}', 'scieneers-${random_password.restapi_key_scieneers.result}', 'drupal-${random_password.restapi_key_drupal.result}']"
