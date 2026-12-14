@@ -180,11 +180,21 @@ module "monitoring" {
 # Azure AI Search
 #########################################
 
+locals {
+  search_location = coalesce(var.search_location, data.azurerm_resource_group.main.location)
+  # Outside the RG's region the region goes into the name (kic-search-prod-westeurope). Moving the
+  # service back then yields a different name, so Azure's global name reservation of the deleted
+  # service can't block the new one. In the RG's region the name stays kic-search-<env>.
+  search_name_suffix = local.search_location == data.azurerm_resource_group.main.location ? "" : "-${local.search_location}"
+}
+
 module "ai_search" {
   source              = "../modules/ai_search"
-  name                = "${local.resource_prefix}-search-${local.environment}"
+  name                = "${local.resource_prefix}-search-${local.environment}${local.search_name_suffix}"
   resource_group_name = data.azurerm_resource_group.main.name
-  location            = data.azurerm_resource_group.main.location
+  location            = local.search_location
+
+  private_endpoint_location = azurerm_virtual_network.main.location
 
   sku                 = var.search_sku
   semantic_search_sku = var.search_semantic_sku

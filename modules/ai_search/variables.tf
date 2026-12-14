@@ -8,7 +8,13 @@ variable "resource_group_name" {
 }
 
 variable "location" {
-  type = string
+  type        = string
+  description = "Region of the search service itself"
+}
+
+variable "private_endpoint_location" {
+  type        = string
+  description = "Region of the private endpoint. Must be the VNet's region; may differ from the service's region (cross-region private endpoint)."
 }
 
 variable "sku" {

@@ -41,8 +41,9 @@ resource "azurerm_private_dns_zone_virtual_network_link" "search" {
 resource "azurerm_private_endpoint" "search" {
   name                = "${var.name}-pe"
   resource_group_name = var.resource_group_name
-  location            = var.location
-  subnet_id           = var.private_endpoint_subnet_id
+  # The endpoint lives in the VNet's region, which may differ from the search service's region
+  location  = var.private_endpoint_location
+  subnet_id = var.private_endpoint_subnet_id
 
   private_service_connection {
     name                           = "${var.name}-psc"

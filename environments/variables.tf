@@ -40,6 +40,17 @@ variable "search_sku" {
   description = "Azure AI Search SKU. 'basic' or higher is required for the private endpoint ('free' does not support Private Link)."
 }
 
+variable "search_location" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    Region of the Azure AI Search service. null = region of the resource group.
+    Exists because germanywestcentral had no AI Search capacity at prod go-live (2026-12).
+    The private endpoint always stays in the VNet's region. Changing this value replaces the
+    service (new name, empty index): run the ingestion afterwards.
+  EOT
+}
+
 variable "search_semantic_sku" {
   type        = string
   default     = null
