@@ -501,6 +501,9 @@ resource "azurerm_linux_web_app" "frontend" {
     WEBSITES_ENABLE_APP_SERVICE_STORAGE = false
     FRONTEND_PASSWORD                   = var.frontend_password
     REST_API_URL                        = "https://${azurerm_linux_web_app.restapi.default_hostname}/"
+    # The frontend reads the course/module tree straight from AI Search; without this it falls back
+    # to the code default "aichat" (an old index that only exists on dev).
+    AZURE_SEARCH_INDEX = "kic-content"
   }
 
   site_config {
