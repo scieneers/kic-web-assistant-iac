@@ -1,3 +1,5 @@
 creation_rules:
-   - azure_keyvault: https://kic-sops-keyvault.vault.azure.net/keys/sops-key-prod
+   # Since 2026-12-21: key in SV-KIC-2030 (kic-sops-kv-prod, RG kic-tfstate-prod), first.
+   # The old key in dev (kic-sops-keyvault) stays as a second key until dev is retired.
+   - azure_keyvault: https://kic-sops-kv-prod.vault.azure.net/keys/sops-key-prod,https://kic-sops-keyvault.vault.azure.net/keys/sops-key-prod
      encrypted_regex: ".*"
