@@ -579,19 +579,21 @@ resource "azurerm_linux_function_app" "loader" {
   virtual_network_subnet_id       = azurerm_subnet.default.id
   key_vault_reference_identity_id = azurerm_user_assigned_identity.main.id
 
-  app_settings = {
-    ENVIRONMENT                           = local.environment == "prod" ? "PRODUCTION" : "DEV"
-    KEY_VAULT_NAME                        = azurerm_key_vault.main.name
-    AZURE_CLIENT_ID                       = azurerm_user_assigned_identity.main.client_id
-    FUNCTIONS_WORKER_RUNTIME              = "python"
-    WEBSITES_ENABLE_APP_SERVICE_STORAGE   = "false"
-    AzureWebJobsFeatureFlags              = "EnableWorkerIndexing"
-    APPLICATIONINSIGHTS_CONNECTION_STRING = module.monitoring.app_insights_connection_string
-    AzureWebJobsStorage__clientId         = azurerm_user_assigned_identity.main.client_id
-    AZURE_SEARCH_ENDPOINT                 = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=AZURE-SEARCH-ENDPOINT)"
-    AZURE_SEARCH_INDEX                    = "kic-content"
-    AUDIO_TRANSCRIPTION_ENABLED           = "false"
-  }
+  app_settings = merge({
+    ENVIRONMENT                         = local.environment == "prod" ? "PRODUCTION" : "DEV"
+    KEY_VAULT_NAME                      = azurerm_key_vault.main.name
+    AZURE_CLIENT_ID                     = azurerm_user_assigned_identity.main.client_id
+    FUNCTIONS_WORKER_RUNTIME            = "python"
+    WEBSITES_ENABLE_APP_SERVICE_STORAGE = "false"
+    AzureWebJobsFeatureFlags            = "EnableWorkerIndexing"
+    AzureWebJobsStorage__clientId       = azurerm_user_assigned_identity.main.client_id
+    AZURE_SEARCH_ENDPOINT               = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=AZURE-SEARCH-ENDPOINT)"
+    AZURE_SEARCH_INDEX                  = "kic-content"
+    AUDIO_TRANSCRIPTION_ENABLED         = "false"
+    },
+    # Turns off only the nightly timer; manual_trigger / start_ingest keep working.
+    var.ingest_timer_enabled ? {} : { "AzureWebJobs.timer_trigger.Disabled" = "true" },
+  )
 
   identity {
     type         = "UserAssigned"
@@ -603,6 +605,10 @@ resource "azurerm_linux_function_app" "loader" {
     container_registry_use_managed_identity       = true
     container_registry_managed_identity_client_id = azurerm_user_assigned_identity.main.client_id
     vnet_route_all_enabled                        = true
+    # Set here, not in app_settings: the provider moves the app setting into
+    # this field on read, so every plan showed a diff and every apply
+    # restarted the loader (aborting a running ingest).
+    application_insights_connection_string = module.monitoring.app_insights_connection_string
     application_stack {
       docker {
         image_name   = "nginxdemos/hello"

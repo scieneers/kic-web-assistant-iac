@@ -63,6 +63,12 @@ variable "frontend_password" {
   description = "Basic-auth password for the frontend app"
 }
 
+variable "ingest_timer_enabled" {
+  type        = bool
+  default     = true
+  description = "Runs the nightly ingest timer on the loader. false sets AzureWebJobs.timer_trigger.Disabled; manual ingests still work."
+}
+
 variable "debug_mode" {
   type        = bool
   default     = false
