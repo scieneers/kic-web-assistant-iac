@@ -116,3 +116,9 @@ variable "langfuse_disable_signup" {
   default     = false
   description = "Prod only: sets AUTH_DISABLE_SIGNUP on Langfuse. Set to true once the team accounts exist."
 }
+
+variable "github_build_repository" {
+  type        = string
+  default     = null
+  description = "owner/repo whose main branch may push images to this ACR via GitHub OIDC (build-prod.yml). null = no build identity."
+}
